@@ -163,6 +163,24 @@ def save_installed_version(
             lock.release()
 
 
+def missing_sdk_files(root: Path, sdk_version: str, host: str, targets: list[str]) -> list[Path]:
+    """Return missing SDK files required to compile and link for the requested targets."""
+    sdk = root / "Windows Kits" / "10"
+    required = [
+        sdk / "Include" / sdk_version / "um" / "windows.h",
+        sdk / "Include" / sdk_version / "ucrt" / "stdio.h",
+        sdk / "bin" / sdk_version / host / "rc.exe",
+    ]
+    for target in targets:
+        required.extend(
+            [
+                sdk / "Lib" / sdk_version / "um" / target / "kernel32.lib",
+                sdk / "Lib" / sdk_version / "ucrt" / target / "ucrt.lib",
+            ]
+        )
+    return [path for path in required if not path.is_file()]
+
+
 def is_version_installed(
     msvc_toolset_version: str | None,
     sdk_build_number: str | None,
@@ -209,6 +227,12 @@ def is_version_installed(
 
         # Check targets match (all requested targets must be in installed targets)
         if not set(targets).issubset(set(details["targets"])):
+            continue
+
+        # An existing directory alone does not prove the SDK was installed.
+        sdk_version = details.get("sdk_version")
+        if not sdk_version or missing_sdk_files(Path(details["path"]), sdk_version, host, targets):
+            logger.warning(f"Incomplete Windows SDK for installation {install_id}; reinstalling.")
             continue
 
         # All checks passed

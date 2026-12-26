@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from .install_status import (
-    is_version_installed,
+    missing_sdk_files,
     save_installed_version,
 )
 
@@ -313,6 +313,10 @@ def install_msvc_components(
     actual_build_num = sdk_build_number
     actual_sdk_ver = sdk_version
 
+    missing = missing_sdk_files(output_dir, actual_sdk_ver, host, targets)
+    if missing:
+        raise ValueError("Incomplete Windows SDK; missing: " + ", ".join(map(str, missing)))
+
     # Detect the actual on-disk VCToolsVersion (differs from package version)
     primary_tgt = targets[0] if targets else host
     actual_vctools = _detect_msvc_vctools_version(output_dir, host, primary_tgt)
@@ -324,19 +328,7 @@ def install_msvc_components(
         f"vctools={actual_vctools} SDK build={actual_build_num} host={host} targets={targets}"
     )
 
-    # Check if this version is already installed
-    existing_id = is_version_installed(actual_toolset, actual_build_num, host, targets)
-    if existing_id:
-        logger.info(f"Version already installed (ID: {existing_id})")
-        return {
-            "msvc_toolset_version": actual_toolset,
-            "msvc_package_version": actual_package,
-            "msvc_vctools_version": actual_vctools,
-            "sdk_version": actual_sdk_ver,
-            "sdk_build_number": actual_build_num,
-            "install_id": existing_id,
-        }
-
+    # Always finish setup after extraction, including repairs of recorded installations.
     # Perform installation steps
     _setup_debug_crt(output_dir, actual_vctools, host, targets)
     _setup_msdia140(output_dir, actual_vctools, host, targets)
